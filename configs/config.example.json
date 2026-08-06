@@ -1,0 +1,15 @@
+{
+  "data_root": "data",
+  "checkpoint_dir": "checkpoints",
+  "output_dir": "outputs",
+  "tuna_fourpack_dir": "data/pair_data/TUnA_Intra0/fourpack",
+  "site_data_dir": "data/site_data",
+  "dest_prepared_dir": "data/Dest_prepared",
+  "esm_embedding_dir": "data/esm_embeddings",
+  "esm_model": "resources/esm/esm2_t33_650M_UR50D.pt",
+  "default_checkpoint": "checkpoints/triage_tuna_pair_finetuned.pt",
+  "split_mode": "protein_component",
+  "seed": 42,
+  "batch_size": 16,
+  "num_workers": 8
+}

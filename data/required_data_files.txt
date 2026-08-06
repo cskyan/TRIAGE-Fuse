@@ -1,0 +1,46 @@
+# Required data layout
+#
+# This repository does not include datasets, cached embeddings, or checkpoints.
+# Create the directories below after downloading the released data package.
+
+data/
+  pair_data/
+    TUnA_Intra0/
+      fourpack/
+        pairs.tsv
+        tuna.shapes.tsv
+        tuna.contacts.tsv
+        tuna.all.pssm.tsv
+        tuna.all.dssp.tsv
+        tuna.all.go.tsv
+        emb/
+          esm2/
+
+  site_data/
+    site_global/
+    HomoPDB_data/
+    HeteroPDB_data/
+
+  Dest_prepared/
+    train.txt
+    val.txt
+    test.txt
+    all_ids.txt
+    *.npy
+
+  esm_embeddings/
+    site/
+    dest/
+    rbp400/
+
+checkpoints/
+  triage_final.pt
+  triage_tuna_pair_finetuned.pt
+
+outputs/
+  tuna_fusion_analysis/
+  tuna_case_study/
+
+# Original public data sources are listed in README.md. Processed feature
+# packages, cached embeddings, fixed split manifests, and checkpoints are
+# distributed separately from the source-code repository.
