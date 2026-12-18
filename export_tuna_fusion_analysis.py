@@ -155,7 +155,7 @@ def main() -> int:
     run_script("analysis_tuna_fusion_baseline.py", "--val-pred", str(val_pred), "--test-pred", str(test_pred), "--out-dir", str(fusion_dir))
     run_script("analysis_tuna_calibration.py", "--val-pred", str(val_pred), "--test-pred", str(test_pred), "--out-dir", str(cal_dir))
     run_script("analysis_tuna_gate_profile.py", "--test-pred", str(test_pred), "--threshold-source", "auto", "--out-dir", str(gate_dir))
-    run_script("analysis_tuna_risk_coverage.py", "--test-pred", str(test_pred), "--out-dir", str(risk_dir))
+    run_script("analysis_tuna_risk_coverage.py", "--val-pred", str(val_pred), "--test-pred", str(test_pred), "--out-dir", str(risk_dir))
 
     auc_ok = abs(float(triage_test["AUC"]) - args.expected_auc) <= args.warn_tol
     auprc_ok = abs(float(triage_test["AUPRC"]) - args.expected_auprc) <= args.warn_tol

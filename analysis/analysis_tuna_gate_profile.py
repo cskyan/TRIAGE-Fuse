@@ -10,19 +10,24 @@ import pandas as pd
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from tuna_diagnostics_utils import full_metrics, read_pred, write_tsv
+from tuna_diagnostics_utils import full_metrics, gate_entropy, outcome_name, read_pred, saved_cutoff, write_tsv
 
 
 def bucket_from_quantiles(values: pd.Series) -> pd.Series:
-    q20 = values.quantile(0.2)
-    q80 = values.quantile(0.8)
-    return values.apply(lambda x: "bottom20" if x <= q20 else "top20" if x >= q80 else "middle60")
+    # Break ties in file order, as in the nested risk-coverage analysis.
+    n = round(0.2 * len(values))
+    ranks = values.rank(method="first", ascending=False)
+    labels = pd.Series("middle60", index=values.index)
+    labels[ranks <= n] = "top20"
+    labels[ranks > len(values) - n] = "bottom20"
+    return labels
 
 
-def profile(sub: pd.DataFrame, score_col: str) -> dict:
-    m = full_metrics(sub[score_col], sub["label"], 0.5) if len(sub) else {"Balanced_ACC": float("nan"), "MCC": float("nan"), "F1": float("nan")}
+def profile(sub: pd.DataFrame, score_col: str, cutoff: float) -> dict:
+    m = full_metrics(sub[score_col], sub["label"], cutoff) if len(sub) else {"Balanced_ACC": float("nan"), "MCC": float("nan"), "F1": float("nan")}
     return {
         "n": len(sub),
+        "threshold": cutoff,
         "Balanced_ACC": m["Balanced_ACC"],
         "MCC": m["MCC"],
         "F1": m["F1"],
@@ -42,10 +47,16 @@ def main() -> int:
     args = ap.parse_args()
 
     out_dir = Path(args.out_dir)
-    df = read_pred(args.test_pred)
+    df = read_pred(args.test_pred, "Intra2")
+    cutoff = saved_cutoff(df) if args.threshold_source == "auto" else 0.5
     pred_col = "pred_auto" if args.threshold_source == "auto" else "pred_0p5"
     outcome_col = "outcome_auto" if args.threshold_source == "auto" else "outcome_0p5"
     score_col = "p_triage"
+    gates = df[["g_res", "g_interface", "g_pair"]]
+    df["gate_max"] = gates.max(axis=1)
+    df["gate_entropy"] = [gate_entropy(*row) for row in gates.itertuples(index=False, name=None)]
+    df[pred_col] = (df[score_col] >= cutoff).astype(int)
+    df[outcome_col] = [outcome_name(y, p) for y, p in zip(df["label"], df[pred_col])]
 
     summary = pd.DataFrame(
         [
@@ -61,6 +72,7 @@ def main() -> int:
                 "gate_collapse_rate_max_gt_0p9": float((df["gate_max"] > 0.9).mean()),
                 "mean_evidence_reliability": df["evidence_reliability"].mean(),
                 "threshold_source": args.threshold_source,
+                "threshold": cutoff,
                 "pred_pos_rate": df[pred_col].mean(),
             }
         ]
@@ -83,7 +95,7 @@ def main() -> int:
         for bucket in ["top20", "middle60", "bottom20"]:
             sub = tmp[tmp["bucket"] == bucket]
             row = {"source": source, "bucket": bucket}
-            row.update(profile(sub, score_col))
+            row.update(profile(sub, score_col, cutoff))
             bucket_rows.append(row)
 
     write_tsv(summary, str(out_dir / "tuna_gate_summary.tsv"))

@@ -49,6 +49,7 @@ def config(variant, batch_size):
                         batch_size=batch_size, lr=1e-4, weight_decay=1e-4, patience_pair_fusion=8,
                         use_pair_pssm=multi, use_pair_dssp_ss=multi, use_pair_dssp_rsa=False,
                         use_esm=True, use_coords_geometry=False, use_l1_raw_skip=False,
+                        w_reliability=0.,  # No diagnostic-head objective in Bernett fitting.
                         l1_single_chain_mode=False, val_fraction=0., test_fraction=0.)
 
 
@@ -68,6 +69,8 @@ def build(cfg, variant, state=None, *, resume=False):
         if not resume and variant in LEVELS:
             model.load_state_dict(state, strict=True)
         model.restrict_pair_levels((LEVELS if variant in LEVELS else FRESH)[variant])
+        if hasattr(model, "reliability_head"):
+            model.reliability_head.requires_grad_(False)
     if resume:
         model.load_state_dict(state, strict=True)
     require(all(torch.isfinite(p).all() for p in model.parameters()), "Nonfinite model parameters")
@@ -105,10 +108,12 @@ def predict(model, ds, device, *, export=False, gate=None, seed=0, draw="torch")
                     key = f"{name}_{mode}" if gate == "both" else name
                     cols[key] = repool(model, out, keep, mode)
         if export:
-            for key in ("logit_triage", "logit_res", "logit_interface", "logit_pair_raw",
-                        "p_pair_raw", "evidence_reliability"):
+            for key in ("logit_triage", "logit_res", "logit_interface", "logit_pair_raw", "p_pair_raw"):
                 if key in out:
                     cols[key] = out[key]
+            # Never interpret a randomly initialized, unsupervised head as a diagnostic.
+            if "evidence_reliability" in out and getattr(model, "export_diagnostic", False):
+                cols["evidence_reliability"] = out["evidence_reliability"]
             cols.update(out["fusion_weights"])
         for name, tensor in cols.items():
             results.setdefault(name, []).append(tensor.cpu().numpy())
@@ -203,9 +208,14 @@ def evaluate(args, splits, hashes):
     require(ckpt.get("schema") == SCHEMA and hashes == ckpt["splits"], "Checkpoint or partition mismatch")
     variant = ckpt["variant"]
     require(args.action == "evaluate" or variant == "full", "km and support require full")
-    cfg = TRIAGEConfig(**ckpt["config"])
+    # Earlier local checkpoints may contain retired training-only switches.
+    config_data = dict(ckpt["config"])
+    for name in ("loss_mode", "note3_gate_threshold"):
+        config_data.pop(name, None)
+    cfg = TRIAGEConfig(**config_data)
     require((cfg.topk, cfg.topm) == (16, 64), "Unexpected training budgets")
     model = build(cfg, variant, ckpt["model_state_dict"], resume=True).to(args.device)
+    model.export_diagnostic = variant == "full" and bool(ckpt.get("init_sha256"))
     val, test = [PairData(s, splits[s], args.features, variant in ESM_ONLY, ckpt["allow_missing"])
                  for s in ("Intra0", "Intra2")]
     require(val.info == ckpt["features"]["Intra0"], "Validation features changed")

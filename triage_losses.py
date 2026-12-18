@@ -456,6 +456,7 @@ def compute_struct_loss(out: Dict, batch: Dict, cfg: TRIAGEConfig, epoch: int) -
         total = total + cfg.w_contact * loss
         logs["L_contact_2D"] = float(loss.detach().cpu())
 
+        # S29-S30: L2 provides a detached target for each supervised L1 chain.
         projA, projB = project_interface_to_residue(out["S_interface"], batch.get("maskA"), batch.get("maskB"))
         cons = _zero_like(out)
         n = 0
@@ -517,11 +518,13 @@ def compute_pair_loss(out: Dict, batch: Dict, cfg: TRIAGEConfig, epoch: int) -> 
         total = total + cfg.w_l2_mil_weak * mil
         logs["L_l2_mil_weak"] = float(mil.detach().cpu())
 
+        # S32: only the MIL side of this consistency term carries a gradient.
         cons = F.mse_loss(torch.sigmoid(mil_logit), out["p_triage"].detach())
         total = total + cfg.w_interface_pair_consistency * cons
         logs["L_interface_pair_consistency"] = float(cons.detach().cpu())
 
     if 1 in active or 2 in active:
+        # S34-S35: full residue tensors, selected L2 scores, negatives only.
         neg = y <= 0.5
         suppress = out["logit_triage"].new_zeros(())
         if neg.any():
@@ -552,6 +555,7 @@ def compute_pair_loss(out: Dict, batch: Dict, cfg: TRIAGEConfig, epoch: int) -> 
         if 1 in active:
             logs["L_gate_res_under"] = float(res_under.detach().cpu())
 
+    # S37-S40 belong to pair batches in multi-source training, not Bernett fitting.
     rel_w = float(getattr(cfg, "w_reliability", 0.0))
     if rel_w > 0 and "evidence_reliability" in out:
         p_fuse = out["p_triage"].detach()

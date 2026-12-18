@@ -82,6 +82,56 @@ cutoff. AUPRC is average precision. Evaluation uses the saved cutoff without
 fitting on Intra2. Check file hashes and missing-feature reports before pooling
 runs. The full model exports Intra0.tsv and Intra2.tsv for branch analyses.
 
+### Cross-level supervision
+
+L1 guides the ranking of all valid residue pairs before sparse selection.
+The two consistency terms act on different batches. In both, the target is
+detached for that loss only. Neither adds a feedback pass at inference.
+
+| Supplementary Note 3 | Training rule |
+| --- | --- |
+| S27–S28 | Use the fused logit for pair classification. For structural batches, add the masked residue cross-entropy means of the labelled chain sides. Dset enables class weighting. |
+| S29–S30 | With a contact map and residue labels, use a maximum over valid partners as the L2 target for L1. Average the mean squared errors of the supervised chains. |
+| S31–S33 | For a labelled protein pair with L2 active, supervise the log-mean-exp of the selected scores with the pair label. The divisor is the width of the selected tensor, including masked slots. Match the sigmoid of the pooled score to the detached fused probability by squared error. This is not the L2 branch classifier. |
+| S34–S35 | On negatives, average the means of the two complete residue probability tensors and the selected pair probabilities. No L1 Top-K cut is used in this penalty. Missing branches contribute zero. |
+| S36 | For pair training, penalize high L3 weights, low batch-mean gate entropy and low L1 weights. For two branches scale the entropy floor by log(2)/log(3) and omit absent terms. A single branch bypasses the gate. Structural training uses separate bounds for L3 and combined L1/L2 weights. |
+| S37–S40 | Multi-source training can supervise the diagnostic head on pair batches. Bernett fitting sets its loss weight to zero. The head is outside the fusion rule. |
+| S41 | The core terms are activated by batch type. Structural batches can also use contact-map and ranking losses. Bernett pair batches do not use contact labels or the projection loss. |
+
+Only the full model initialized from the engineering checkpoint exports
+the diagnostic score for analysis. Use an initialization with a trained
+diagnostic head for those analyses. Unlike a parameter update, its output
+can change as the shared representation changes. The fixed-partition
+workflow trains from an existing initialization; it does not rebuild that
+initialization from the six Bernett files.
+
+## Prediction analyses
+
+The commands below use a single full-model evaluation. Use files from the
+same run. Files from `support` or an ablated model are not substitutes.
+
+```bash
+python analysis/analysis_tuna_fusion_baseline.py --val-pred outputs/eval_42_01/Intra0.tsv --test-pred outputs/eval_42_01/Intra2.tsv --out-dir outputs/fusion_42_01
+python analysis/analysis_tuna_calibration.py --val-pred outputs/eval_42_01/Intra0.tsv --test-pred outputs/eval_42_01/Intra2.tsv --out-dir outputs/calibration_42_01
+python analysis/analysis_tuna_gate_profile.py --test-pred outputs/eval_42_01/Intra2.tsv --out-dir outputs/gates_42_01
+python analysis/analysis_tuna_risk_coverage.py --val-pred outputs/eval_42_01/Intra0.tsv --test-pred outputs/eval_42_01/Intra2.tsv --out-dir outputs/coverage_42_01
+python analysis/analysis_tuna_branch_masking.py --val-pred outputs/eval_42_01/Intra0.tsv --test-pred outputs/eval_42_01/Intra2.tsv --out-dir outputs/masking_42_01
+python analysis/analysis_tuna_strong_fusion_controls.py --val-pred outputs/eval_42_01/Intra0.tsv --test-pred outputs/eval_42_01/Intra2.tsv --out-dir outputs/controls_42_01
+```
+
+The fusion analysis obtains L1 and L2 probabilities by applying sigmoid to
+their logits. Static weights and logistic stacking are fitted on Intra0.
+The pair-only row reads L3 from the trained full model; it is not the
+separately trained `l3` variant. The temperature fit also uses Intra0.
+
+Gate profiles use the saved threshold. Risk-coverage analysis keeps that
+threshold for the fused predictions under both confidence and evidence
+consistency ranking. For L3 it selects a separate cutoff on Intra0 using
+L3 probabilities. Ranking by distance from 0.5 does not set the decision
+threshold to 0.5. The cutoffs stay fixed as coverage changes. Ties in
+ranking retain file order. Use `--threshold-source 0.5` only for an explicit
+fixed-cutoff comparison in the gate or risk-coverage script.
+
 ## Inference controls
 
 ```bash

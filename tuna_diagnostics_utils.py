@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Shared utilities for legacy fourpack diagnostics."""
+"""Shared utilities for Bernett exports and legacy fourpack diagnostics."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ import torch
 import torch.nn.functional as F
 from torch.utils.data import DataLoader, Subset
 
+from bernett_analysis import curve
 from triage_config import current_data_config
 from triage_model import TRIAGEPPIModel
 from train_triage import (
@@ -338,6 +339,11 @@ def metrics_at_threshold(score, label, threshold: float) -> Dict[str, float]:
 
 
 def full_metrics(score, label, threshold: float) -> Dict[str, float]:
+    if set(label) == {0, 1}:
+        result = curve(score, label, threshold)
+        keys = ("AUC", "AUPRC", "ACC", "Balanced_ACC", "Precision", "Recall", "Specificity", "F1", "MCC")
+        return {**{k: result[k] for k in keys}, "threshold_used": threshold,
+                "pred_pos_rate": (result["TP"] + result["FP"]) / result["n"]}
     out = {
         "AUC": auc_roc_score(score, label),
         "AUPRC": auprc_score(score, label),
@@ -347,6 +353,9 @@ def full_metrics(score, label, threshold: float) -> Dict[str, float]:
 
 
 def best_threshold(score, label, objective: str = "mcc") -> Tuple[float, Dict[str, float]]:
+    if objective == "mcc" and set(label) == {0, 1}:
+        cutoff = curve(score, label)["threshold"]
+        return cutoff, full_metrics(score, label, cutoff)
     s = torch.tensor(list(score), dtype=torch.float32).view(-1)
     y = torch.tensor(list(label), dtype=torch.float32).view(-1)
     valid = torch.isfinite(s) & torch.isfinite(y)
@@ -447,6 +456,10 @@ def sigmoid_series(x) -> pd.Series:
 
 def add_basic_scores(df: pd.DataFrame) -> pd.DataFrame:
     out = df.copy()
+    # The fixed-partition exporter stores the local logits, not their sigmoids.
+    for branch in ("res", "interface"):
+        if "p_" + branch not in out:
+            out["p_" + branch] = sigmoid_series(out["logit_" + branch]).to_numpy()
     out["mean_prob_fusion"] = (out["p_res"] + out["p_interface"] + out["p_pair_raw"]) / 3.0
     out["mean_logit_fusion"] = sigmoid_series((out["logit_res"] + out["logit_interface"] + out["logit_pair_raw"]) / 3.0)
     return out
@@ -498,6 +511,7 @@ def fit_logistic_stacking(val_df: pd.DataFrame, max_iter: int = 500) -> Dict:
     opt.step(closure)
     with torch.no_grad():
         score = torch.sigmoid(xs @ w + b).view(-1).numpy()
+    w, b = w.detach(), b.detach()
     thr, _ = best_threshold(score, val_df["label"].astype(float), objective="mcc")
     return {
         "coef_res": float(w[0, 0]),
@@ -528,12 +542,28 @@ def write_tsv(df: pd.DataFrame, path: str) -> None:
     df.to_csv(path, sep="\t", index=False)
 
 
-def read_pred(path: str) -> pd.DataFrame:
-    df = pd.read_csv(path, sep="\t")
-    for col in df.columns:
-        if col not in ("pair_id", "protein_A", "protein_B", "split", "outcome_0p5", "outcome_auto"):
-            df[col] = pd.to_numeric(df[col], errors="ignore")
+def read_pred(path: str, expected_split: Optional[str] = None) -> pd.DataFrame:
+    df = pd.read_csv(path, sep="\t", float_precision="round_trip",
+                     dtype={"pair_id": str, "protein_A": str, "protein_B": str})
+    if df.empty or not df["label"].isin([0, 1]).all():
+        raise ValueError(f"Empty predictions or invalid labels: {path}")
+    if expected_split and "pair_id" in df:
+        ids = df["pair_id"].astype(str)
+        if ids.str.match(r"^Intra[012]_").any() and not ids.str.startswith(expected_split + "_").all():
+            raise ValueError(f"Expected {expected_split} predictions: {path}")
+        if ids.str.startswith(expected_split + "_").all() and ids.duplicated().any():
+            raise ValueError(f"Duplicate {expected_split} predictions: {path}")
     return df
+
+
+def saved_cutoff(df: pd.DataFrame) -> float:
+    key = "threshold" if "threshold" in df else "threshold_auto"
+    if key not in df or df[key].nunique(dropna=False) != 1:
+        raise ValueError("Expected one validation threshold per prediction file")
+    cutoff = float(df[key].iloc[0])
+    if not 0.0 <= cutoff <= 1.0:
+        raise ValueError("Invalid validation threshold")
+    return cutoff
 
 
 def load_model_for_tuna(cfg, checkpoint: str, device: torch.device) -> TRIAGEPPIModel:

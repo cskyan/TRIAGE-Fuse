@@ -1,16 +1,25 @@
 """Small fixtures test execution and invariants, not benchmark performance."""
 import csv
+import json
+import math
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
+import pandas as pd
 import torch
 
 import bernett as b
 import bernett_data as data
 from bernett_analysis import curve, repool, support_masks
+from triage_losses import compute_struct_loss, compute_pair_loss
+from analysis import analysis_tuna_fusion_baseline as fusion, analysis_tuna_calibration as calibration
+from analysis import analysis_tuna_gate_profile as gate, analysis_tuna_risk_coverage as risk
+from analysis import analysis_tuna_branch_masking as masking, analysis_tuna_strong_fusion_controls as strong
+from tuna_diagnostics_utils import full_metrics, read_pred, saved_cutoff
 
 torch.set_num_threads(1)
 base_config = b.config
@@ -88,6 +97,49 @@ class ModelTest(unittest.TestCase):
         self.assertEqual((tied["AUC"], tied["AUPRC"], tied["MCC"]), (.5, .5, 0.))
 
 
+class CouplingTest(unittest.TestCase):
+    def test_structure_projection(self):
+        cfg = tiny()
+        x = inputs()
+        out = b.build(cfg, "no_pretrain").eval()(**x)
+        batch = dict(x, y_res_A=torch.zeros(2, 5), y_res_B=torch.zeros(2, 4), y2d=torch.zeros(2, 5, 4))
+        scores = out["S_interface"]
+        pa, pb = out["p_res_A"], out["p_res_B"]
+        qa = scores.sigmoid().masked_fill(~x["maskB"][:, None, :], 0).amax(2)
+        qb = scores.sigmoid().masked_fill(~x["maskA"][:, :, None], 0).amax(1)
+        expected = ((pa - qa).square().mean() + (pb - qb).square().mean()) / 2
+        loss, terms = compute_struct_loss(out, batch, cfg, 1)
+        self.assertAlmostEqual(terms["L_l1_l2_consistency"], expected.item(), places=6)
+        cfg.w_l1_l2_consistency = 0.
+        baseline, _ = compute_struct_loss(out, batch, cfg, 1)
+        grads = torch.autograd.grad(loss - baseline, (scores, pa, pb))
+        torch.testing.assert_close(grads[0], torch.zeros_like(scores), atol=1e-7, rtol=0)
+        self.assertTrue(all(g.abs().sum().item() > 0 for g in grads[1:]))
+
+    def test_pair_terms(self):
+        cfg = tiny()
+        y = torch.tensor([0., 1.])
+        fused = torch.tensor([.2, .8], requires_grad=True)
+        selected = torch.zeros(2, 2, requires_grad=True)
+        out = dict(logit_triage=torch.zeros(2, requires_grad=True), p_triage=fused,
+                   topm_interface_logits=selected, topm_interface_prob=selected.sigmoid(),
+                   p_res_A=torch.tensor([[.6, .1, .2], [.9, .9, .9]]),
+                   p_res_B=torch.tensor([[.7], [.1]]),
+                   fusion_weights=dict(g_res=torch.tensor([.01, .2]), g_interface=torch.tensor([.09, .3]),
+                                       g_pair=torch.tensor([.9, .5])))
+        total, parts = compute_pair_loss(out, dict(y_pair=y), cfg, 1)
+        self.assertAlmostEqual(parts["L_l2_mil_weak"], math.log(2), places=6)
+        self.assertAlmostEqual(parts["L_interface_pair_consistency"], .09, places=6)
+        self.assertAlmostEqual(parts["L_negative_evidence_suppression"], (.3+.7+.5)/3, places=6)
+        entropy = -sum(g*math.log(g) for g in (.01, .09, .9, .2, .3, .5))/2
+        reg = (.9-.85)/2 + .1*max(0., .8-entropy) + .5*(.05-.01)/2
+        self.assertAlmostEqual(parts["L_gate_regularization"], reg, places=6)
+        total.backward()
+        self.assertIsNone(fused.grad)
+        self.assertGreater(selected.grad.abs().sum().item(), 0.)
+        _, positive = compute_pair_loss(out, dict(y_pair=torch.ones_like(y)), cfg, 1)
+        self.assertEqual(positive["L_negative_evidence_suppression"], 0.)
+
 class WorkflowTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -119,6 +171,28 @@ class WorkflowTest(unittest.TestCase):
         (self.root / "Intra1_interaction.tsv").write_text("u00 u01 1\nu01 u00 0\n")
         with self.assertRaisesRegex(ValueError, "duplicate unordered"):
             data.partitions(self.root)
+
+    @patch("bernett.config", tiny)
+    def test_training_stages(self):
+        cfg = tiny()
+        self.assertEqual(cfg.w_reliability, 0.)
+        eng = tiny()
+        eng.w_reliability = b.TRIAGEConfig().w_reliability
+        source = b.TRIAGEPPIModel(eng)
+        batch = dict(y_pair=torch.tensor([0., 1.]))
+        _, first = compute_pair_loss(source(**inputs()), batch, eng, 1)
+        self.assertIn("L_reliability", first)
+        full = b.build(cfg, "full", source.state_dict())
+        _, second = compute_pair_loss(full(**inputs()), batch, cfg, 1)
+        self.assertNotIn("L_reliability", second)
+        self.assertTrue(all(not p.requires_grad for p in full.reliability_head.parameters()))
+        flags = ["--data-root", str(self.root), "--features", str(self.root)]
+        folder = self.root / "fresh"
+        b.main(["train", *flags, "--variant", "no_pretrain", "--out", str(folder), "--epochs", "1"])
+        self.assertEqual(json.loads((folder / "run.json").read_text())["config"]["w_reliability"], 0.)
+        target = self.root / "eval_fresh"
+        b.main(["evaluate", *flags, "--checkpoint", str(folder / "best.pt"), "--out", str(target)])
+        self.assertNotIn("evidence_reliability", (target / "Intra2.tsv").read_text())
 
     @patch("bernett.config", tiny)
     def test_end_to_end(self):
@@ -155,3 +229,58 @@ class WorkflowTest(unittest.TestCase):
         (root / "Intra2_interaction.tsv").write_text("u20 u21 1\nu22 u20 0\n")
         with self.assertRaisesRegex(ValueError, "mismatch"):
             b.main(["evaluate", *flags, "--out", str(root / "other")])
+
+    def analyze(self, folder, module, *extra):
+        dest = self.root / module.__name__
+        args = [module.__name__, "--out-dir", str(dest), "--test-pred", str(folder / "Intra2.tsv")]
+        if module is not gate:
+            args.extend(["--val-pred", str(folder / "Intra0.tsv")])
+        with patch.object(sys, "argv", args + list(extra)):
+            self.assertEqual(module.main(), 0)
+        return dest
+
+    @patch("bernett.config", tiny)
+    def test_export_to_diagnostics(self):
+        flags = ["--data-root", str(self.root), "--features", str(self.root)]
+        train, folder = self.root / "train", self.root / "exports"
+        init = self.root / "engineering.pt"
+        torch.save({"model_state_dict": b.TRIAGEPPIModel(tiny()).state_dict()}, init)
+        b.main(["train", *flags, "--init", str(init), "--out", str(train), "--epochs", "1"])
+        b.main(["evaluate", *flags, "--checkpoint", str(train / "best.pt"), "--out", str(folder)])
+        expected = pd.read_csv(folder / "metrics.csv").iloc[0]
+        path = self.analyze(folder, fusion)
+        results = pd.read_csv(path / "tuna_fusion_baseline_summary.tsv", sep="\t").set_index("strategy")
+        self.assertEqual(len(results), 6)
+        for metric in ("AUC", "AUPRC", "MCC", "F1", "Balanced_ACC"):
+            self.assertAlmostEqual(results.at["triage_gated", "test_valbest_" + metric], expected[metric])
+        for module in (gate, risk, calibration, masking):
+            self.analyze(folder, module)
+        self.analyze(folder, strong, "--moe-epochs", "2", "--moe-seeds", "2", "--permutations", "3")
+        with self.assertRaisesRegex(ValueError, "Intra0"):
+            read_pred(folder / "Intra2.tsv", "Intra0")
+
+    def test_thresholds_and_ties(self):
+        # Distinct thresholds and positive rates expose use of the wrong branch or of 0.5.
+        for split in ("Intra0", "Intra2"):
+            rows = pd.DataFrame(dict(pair_id=[f"{split}_{i}" for i in range(10)],
+                                     label=[0, 1] * 5, threshold=0.3, p_triage=[0.2, 0.3] * 5,
+                                     p_pair_raw=[0.6, 0.7] * 5 if split == "Intra0" else [0.65] * 10,
+                                     g_res=0.25, g_interface=0.25, g_pair=0.5, evidence_reliability=0.2))
+            rows.to_csv(self.root / (split + ".tsv"), index=False, sep="\t")
+        path = self.analyze(self.root, risk)
+        risk_rows = pd.read_csv(path / "tuna_risk_coverage.tsv", sep="\t")
+        full = risk_rows[risk_rows.coverage == 1].set_index("method")
+        self.assertEqual(len(risk_rows), 30)
+        self.assertEqual(full.at["pair_confidence", "threshold"], 0.7)
+        self.assertEqual(full.at["pair_confidence", "pred_pos_rate"], 0)
+        for key in ("triage_confidence", "evidence_reliability"):
+            self.assertEqual(full.at[key, "MCC"], 1)
+            self.assertEqual(full.at[key, "pred_pos_rate"], 0.5)
+        path = self.analyze(self.root, gate)
+        buckets = pd.read_csv(path / "tuna_confidence_reliability_buckets.tsv", sep="\t")
+        self.assertEqual(buckets.n.tolist(), [2, 6, 2] * 2)
+        self.assertTrue((buckets.threshold == 0.3).all())
+        self.assertEqual(full_metrics([0.4, 0.4], [1, 0], 0.3)["AUPRC"], 0.5)
+        self.assertEqual(strong.auprc([0.4, 0.4], [1, 0]), 0.5)
+        with self.assertRaisesRegex(ValueError, "threshold"):
+            saved_cutoff(pd.DataFrame({"threshold": [0.3, 0.4]}))

@@ -37,8 +37,8 @@ def main() -> int:
 
     out_dir = Path(args.out_dir)
     print("[calibration] loading prediction tables", flush=True)
-    val = add_basic_scores(read_pred(args.val_pred))
-    test = add_basic_scores(read_pred(args.test_pred))
+    val = add_basic_scores(read_pred(args.val_pred, "Intra0"))
+    test = add_basic_scores(read_pred(args.test_pred, "Intra2"))
     print(f"[calibration] loaded val={len(val)} test={len(test)}", flush=True)
     print("[calibration] fitting static-weight fusion on val", flush=True)
     static = fit_static_weights(val)

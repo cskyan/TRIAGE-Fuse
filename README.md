@@ -75,6 +75,8 @@ python train_triage.py --stage debug --synthetic-debug --no-auto-esm --epochs 1 
 The tests use small, temporary inputs. The second command runs one training
 epoch on generated data, then reloads the checkpoint. It writes
 `outputs/smoke/triage_debug.pt` and `outputs/smoke/metrics.csv`.
+The test suite also passes both validation and test exports through all six
+prediction analyses. These checks test execution, not benchmark performance.
 
 ## Bernett Gold-Standard Benchmark
 
@@ -144,6 +146,25 @@ For a full three-branch run without task pretraining, use
 `--variant no_pretrain` and omit `--init`. The [variant table](BERNETT.md#train-and-evaluate)
 lists all nine configurations, including two-branch ablations and ESM-only
 controls. Compare variants with matching seed and repeat indices.
+See [cross-level supervision](BERNETT.md#cross-level-supervision) for the
+training objectives and the distinction between pretraining and Bernett fitting.
+
+### Analyze one full-model run
+
+Use the two files written by the same `bernett.py evaluate` command above.
+No new split, model fitting on Intra2 or manual column preparation is needed.
+
+```bash
+python analysis/analysis_tuna_fusion_baseline.py \
+  --val-pred outputs/eval_42_01/Intra0.tsv --test-pred outputs/eval_42_01/Intra2.tsv \
+  --out-dir outputs/fusion_42_01
+```
+
+Use the `test_valbest_*` columns for validation-selected decisions.
+See [prediction analyses](BERNETT.md#prediction-analyses) for the other
+commands. To report a ten-run mean, train and evaluate ten times with the same
+top-level seed, repeat indices 1 through 10 and separate output directories.
+Average each test metric, not the pair probabilities.
 
 ### Inference controls
 

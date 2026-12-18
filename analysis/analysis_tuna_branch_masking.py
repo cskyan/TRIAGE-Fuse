@@ -2,12 +2,16 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from analysis_tuna_strong_fusion_controls import (
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from analysis.analysis_tuna_strong_fusion_controls import (
     BRANCH_LOGITS,
     GATE_COLUMNS,
     best_threshold,
@@ -35,7 +39,7 @@ def masked_score(frame: pd.DataFrame, setting) -> np.ndarray:
     if setting == "uniform":
         gates = np.full_like(logits, 1.0 / logits.shape[1])
     else:
-        gates = frame[GATE_COLUMNS].to_numpy(dtype=float)
+        gates = frame[GATE_COLUMNS].to_numpy(dtype=float, copy=True)
         gates[:, int(setting)] = 0.0
         gates = gates / np.maximum(gates.sum(axis=1, keepdims=True), 1e-12)
     return sigmoid(np.sum(gates * logits, axis=1))
@@ -50,8 +54,8 @@ def main() -> int:
     parser.add_argument("--out-dir", required=True)
     args = parser.parse_args()
 
-    val = read_pred(args.val_pred)
-    test = read_pred(args.test_pred)
+    val = read_pred(args.val_pred, "Intra0")
+    test = read_pred(args.test_pred, "Intra2")
     required = set(BRANCH_LOGITS + GATE_COLUMNS + ["p_triage", "label"])
     for name, frame in (("val", val), ("test", test)):
         missing = sorted(required - set(frame.columns))

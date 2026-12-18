@@ -480,6 +480,7 @@ def tuna_pair_finetune_config(**overrides) -> TRIAGEConfig:
     cfg.tuna_split_mode = "protein_component"
     cfg.tuna_seed = 42
     cfg.tuna_checkpoint_name = "triage_tuna_pair_finetuned.pt"
+    cfg.w_reliability = 0.
     cfg.tuna_diagnostics_dir = "outputs/tuna_fusion_analysis"
     for key, value in overrides.items():
         if not hasattr(cfg, key):

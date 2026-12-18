@@ -4,12 +4,17 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import sys
 from pathlib import Path
 from typing import Dict, Tuple
 
 import numpy as np
 import pandas as pd
 
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from tuna_diagnostics_utils import read_pred
 
 BRANCH_LOGITS = ["logit_res", "logit_interface", "logit_pair_raw"]
 GATE_COLUMNS = ["g_res", "g_interface", "g_pair"]
@@ -25,10 +30,6 @@ def softmax(x):
     z = z - np.max(z, axis=-1, keepdims=True)
     exp_z = np.exp(z)
     return exp_z / np.maximum(exp_z.sum(axis=-1, keepdims=True), 1e-12)
-
-
-def read_pred(path: str) -> pd.DataFrame:
-    return pd.read_csv(path, sep="\t")
 
 
 def write_tsv(df: pd.DataFrame, path: Path) -> None:
@@ -63,8 +64,9 @@ def auprc(score, label) -> float:
     y = label[order]
     if y.sum() == 0:
         return float("nan")
-    precision = np.cumsum(y) / np.arange(1, len(y) + 1)
-    return float((precision * y).sum() / y.sum())
+    ends = np.flatnonzero(np.r_[np.diff(score[order]) != 0, True])
+    tp = np.cumsum(y)[ends]
+    return float((tp / (ends + 1) * np.diff(np.r_[0, tp])).sum() / y.sum())
 
 
 def threshold_metrics(score, label, threshold: float) -> Dict[str, float]:
@@ -281,7 +283,7 @@ def main() -> int:
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    val, test = read_pred(args.val_pred), read_pred(args.test_pred)
+    val, test = read_pred(args.val_pred, "Intra0"), read_pred(args.test_pred, "Intra2")
     required = set(BRANCH_LOGITS + GATE_COLUMNS + ["p_triage", "label"])
     for name, frame in (("val", val), ("test", test)):
         missing = sorted(required - set(frame.columns))
