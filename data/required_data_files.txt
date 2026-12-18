@@ -1,9 +1,22 @@
 # Required data layout
 #
 # This repository does not include datasets, cached embeddings, or checkpoints.
-# Create the directories below after downloading the released data package.
+# Supply inputs locally; see BERNETT.md for the fixed-partition workflow.
 
 data/
+  bernett/
+    Intra1_dictionary.tsv
+    Intra1_interaction.tsv
+    Intra0_dictionary.tsv
+    Intra0_interaction.tsv
+    Intra2_dictionary.tsv
+    Intra2_interaction.tsv
+  bernett_features/
+    esm/<uid>.npy
+    pssm/<uid>.npy
+    dssp/<uid>.npy
+
+  # Older workflows only:
   pair_data/
     TUnA_Intra0/
       fourpack/

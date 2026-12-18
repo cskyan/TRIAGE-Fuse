@@ -25,8 +25,8 @@ from typing import Dict, Iterable, List, Mapping, Optional, Sequence
 import numpy as np
 
 
-DEFAULT_RAW_ROOT = ".../Dest"
-DEFAULT_OUT_ROOT = ".../Dest_prepared"
+DEFAULT_RAW_ROOT = "data/Dest"
+DEFAULT_OUT_ROOT = "data/Dest_prepared"
 
 
 def load_pickle(path: Path):

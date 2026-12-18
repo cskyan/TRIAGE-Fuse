@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Evaluate the TUnA pair checkpoint on the deterministic TRIAGE split."""
+"""Evaluate a legacy pair checkpoint on the deterministic TRIAGE split."""
 
 from __future__ import annotations
 
@@ -116,7 +116,7 @@ def main() -> int:
 
     device = torch.device(args.device if args.device else ("cuda" if torch.cuda.is_available() else "cpu"))
     model = TRIAGEPPIModel(cfg).to(device)
-    ckpt = args.checkpoint or str(Path(cfg.run_dir) / "tuna_from_engineering" / STAGE_CKPT["tuna_pair_finetune"])
+    ckpt = args.checkpoint or str(Path("checkpoints") / STAGE_CKPT["tuna_pair_finetune"])
     load_resume(model, ckpt, device)
 
     loader = DataLoader(test_ds, batch_size=cfg.batch_size, shuffle=False, collate_fn=collate_pad, num_workers=cfg.num_workers)

@@ -2,10 +2,14 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
 import pandas as pd
 import torch
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tuna_diagnostics_utils import (
     add_basic_scores,
@@ -25,10 +29,10 @@ from tuna_diagnostics_utils import (
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="TUnA calibration analysis with val-fitted calibration only.")
+    ap = argparse.ArgumentParser(description="Pair-level calibration analysis with val-fitted calibration only.")
     ap.add_argument("--val-pred", required=True)
     ap.add_argument("--test-pred", required=True)
-    ap.add_argument("--out-dir", default="triage_if_extra/tuna_calibration")
+    ap.add_argument("--out-dir", default="outputs/tuna_calibration")
     args = ap.parse_args()
 
     out_dir = Path(args.out_dir)

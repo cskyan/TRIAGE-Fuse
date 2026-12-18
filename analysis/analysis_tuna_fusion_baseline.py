@@ -2,9 +2,13 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
 import pandas as pd
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tuna_diagnostics_utils import (
     add_basic_scores,
@@ -20,10 +24,10 @@ from tuna_diagnostics_utils import (
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="TUnA fusion baseline analysis from fixed val/test predictions.")
+    ap = argparse.ArgumentParser(description="Pair-level fusion baseline analysis from fixed val/test predictions.")
     ap.add_argument("--val-pred", required=True)
     ap.add_argument("--test-pred", required=True)
-    ap.add_argument("--out-dir", default="triage_if_extra/tuna_fusion_diagnostics")
+    ap.add_argument("--out-dir", default="outputs/tuna_fusion_diagnostics")
     ap.add_argument("--objective", choices=["mcc", "balanced_acc"], default="mcc")
     args = ap.parse_args()
 

@@ -43,7 +43,7 @@ def masked_score(frame: pd.DataFrame, setting) -> np.ndarray:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Validation-fitted branch-masking sanity check for fixed TUnA predictions."
+        description="Validation-fitted branch-masking sanity check for fixed branch predictions."
     )
     parser.add_argument("--val-pred", required=True)
     parser.add_argument("--test-pred", required=True)

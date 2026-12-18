@@ -13,3 +13,9 @@ triage_runs/
 pair_data/
 site_data/
 esm_embeddings/
+/data/*
+!/data/required_data_files.txt
+/checkpoints/
+/resources/
+*.log
+*.zip

@@ -24,8 +24,8 @@ from train_triage import (
 )
 
 
-DEFAULT_CHECKPOINT = ".../triage_runs/dest_triage_from_engineering/triage_dest_triage.pt"
-DEFAULT_OUT_DIR = ".../triage_if_extra/dest_triage_analysis"
+DEFAULT_CHECKPOINT = "checkpoints/dest_triage_from_engineering/triage_dest_triage.pt"
+DEFAULT_OUT_DIR = "outputs/dest_triage_analysis"
 
 
 def read_manifest(root: Path) -> Dict[str, Dict[str, str]]:

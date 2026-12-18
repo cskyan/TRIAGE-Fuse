@@ -266,7 +266,7 @@ def jsonable_fitted(fitted: Dict[str, object]) -> Dict[str, object]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Strong fixed-split TUnA fusion controls.")
+    parser = argparse.ArgumentParser(description="Fusion controls fitted to validation logits and evaluated on held-out pairs.")
     parser.add_argument("--val-pred", required=True)
     parser.add_argument("--test-pred", required=True)
     parser.add_argument("--out-dir", required=True)

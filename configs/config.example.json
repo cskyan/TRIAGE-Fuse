@@ -2,6 +2,14 @@
   "data_root": "data",
   "checkpoint_dir": "checkpoints",
   "output_dir": "outputs",
+  "bernett": {
+    "data_root": "data/bernett",
+    "features": "data/bernett_features",
+    "engineering_checkpoint": "checkpoints/triage_final.pt",
+    "training": "Intra1",
+    "validation": "Intra0",
+    "test": "Intra2"
+  },
   "tuna_fourpack_dir": "data/pair_data/TUnA_Intra0/fourpack",
   "site_data_dir": "data/site_data",
   "dest_prepared_dir": "data/Dest_prepared",

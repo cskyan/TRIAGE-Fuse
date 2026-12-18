@@ -9,7 +9,7 @@ training/evaluation scripts.
 from triage_model import TRIAGEConfig
 
 
-CURRENT_DATA_ROOT = "..."
+CURRENT_DATA_ROOT = "data"
 
 
 def default_config(**overrides) -> TRIAGEConfig:
@@ -22,14 +22,10 @@ def default_config(**overrides) -> TRIAGEConfig:
 
 
 def current_data_config(**overrides) -> TRIAGEConfig:
-    """Config matching the repaired TRIAGE feature audit on 2026-05-24.
+    """Defaults for engineering training and the legacy fourpack workflow.
 
-    Feature policy:
-      - PAIR/TUnA: use the staged data copy validated by
-        validate_tuna_pair_for_model.py; sequence embedding + PSSM + DSSP
-        SS/RSA + contacts are complete. Coords are optional and sparse.
-      - SITE/STRUCT: sequence embedding + PSSM + DSSP SS/RSA + coords geometry
-        are reliable enough for structure pretraining.
+    Validate local features before training. The fixed Bernett workflow
+    uses its own feature configuration in bernett.py.
     """
     cfg = TRIAGEConfig(
         project_root=CURRENT_DATA_ROOT,
@@ -43,7 +39,7 @@ def current_data_config(**overrides) -> TRIAGEConfig:
         site_global_dir=f"{CURRENT_DATA_ROOT}/site_data/site_global",
         site_homo_dir=f"{CURRENT_DATA_ROOT}/site_data/HomoPDB_data",
         site_hetero_dir=f"{CURRENT_DATA_ROOT}/site_data/HeteroPDB_data",
-        run_dir=f"{CURRENT_DATA_ROOT}/triage_runs",
+        run_dir="outputs",
         use_pair_pssm=True,
         use_pair_dssp_ss=True,
         use_pair_dssp_rsa=True,
@@ -89,8 +85,8 @@ def current_data_config(**overrides) -> TRIAGEConfig:
         l1_threshold_beta=1.20,
         pp_root=f"{CURRENT_DATA_ROOT}/Dest_prepared",
         pp_esm_dir=f"{CURRENT_DATA_ROOT}/esm_embeddings/dest",
-        rbp400_root=".../RBP400",
-        rbp400_id_list=".../RBP400_full_accessions.txt",
+        rbp400_root="data/RBP400",
+        rbp400_id_list="data/RBP400_full_accessions.txt",
         rbp400_esm_dir=f"{CURRENT_DATA_ROOT}/esm_embeddings/rbp400",
     )
     for key, value in overrides.items():
@@ -142,10 +138,10 @@ def rbp400_data_config(**overrides) -> TRIAGEConfig:
     collapsed to the plain PP head.
     """
     cfg = current_data_config(
-        rbp400_root=".../RBP400",
-        rbp400_id_list=".../RBP400_full_accessions.txt",
+        rbp400_root="data/RBP400",
+        rbp400_id_list="data/RBP400_full_accessions.txt",
         rbp400_esm_dir=f"{CURRENT_DATA_ROOT}/esm_embeddings/rbp400",
-        pp_root=".../RBP400",
+        pp_root="data/RBP400",
         pp_esm_dir=f"{CURRENT_DATA_ROOT}/esm_embeddings/rbp400",
         dropout=0.10,
         l1_lr=5e-5,
@@ -221,12 +217,12 @@ def dest_data_config(**overrides) -> TRIAGEConfig:
     directory used by ``GraphRBFPPDataset``.
     """
     cfg = current_data_config(
-        run_dir=f"{CURRENT_DATA_ROOT}/triage_runs/dest_from_engineering",
-        dest_raw_root=".../Dest",
-        dest_root=".../Dest_prepared",
+        run_dir="outputs/dest_from_engineering",
+        dest_raw_root="data/Dest",
+        dest_root="data/Dest_prepared",
         dest_esm_dir=f"{CURRENT_DATA_ROOT}/esm_embeddings/dest",
-        dest_base_checkpoint=f"{CURRENT_DATA_ROOT}/triage_runs/triage_final.pt",
-        pp_root=".../Dest_prepared",
+        dest_base_checkpoint="checkpoints/triage_final.pt",
+        pp_root="data/Dest_prepared",
         pp_esm_dir=f"{CURRENT_DATA_ROOT}/esm_embeddings/dest",
         dropout=0.10,
         l1_lr=1e-4,
@@ -296,8 +292,8 @@ def dest_triage_config(**overrides) -> TRIAGEConfig:
     L2/L3 fusion through same-PDB chain pairs.
     """
     cfg = dest_data_config(
-        run_dir=f"{CURRENT_DATA_ROOT}/triage_runs/dest_triage_from_engineering",
-        dest_base_checkpoint=f"{CURRENT_DATA_ROOT}/triage_runs/triage_final.pt",
+        run_dir="outputs/dest_triage_from_engineering",
+        dest_base_checkpoint="checkpoints/triage_final.pt",
         batch_size=8,
         l1_batch_size=8,
         l1_num_workers=8,
@@ -346,10 +342,10 @@ def rbp400_topk_data_config(**overrides) -> TRIAGEConfig:
     protocol: Recall@L/5, Recall@L/10, Precision@10, and Hit@20.
     """
     cfg = current_data_config(
-        rbp400_root=".../RBP400",
-        rbp400_id_list=".../RBP400_full_accessions.txt",
+        rbp400_root="data/RBP400",
+        rbp400_id_list="data/RBP400_full_accessions.txt",
         rbp400_esm_dir=f"{CURRENT_DATA_ROOT}/esm_embeddings/rbp400",
-        pp_root=".../RBP400",
+        pp_root="data/RBP400",
         pp_esm_dir=f"{CURRENT_DATA_ROOT}/esm_embeddings/rbp400",
         dropout=0.10,
         l1_lr=1e-4,
@@ -461,14 +457,9 @@ def rbp400_triage_data_config(**overrides) -> TRIAGEConfig:
 
 
 def tuna_pair_finetune_config(**overrides) -> TRIAGEConfig:
-    """TUnA pair-level fine-tune config on top of the engineering model.
-
-    This is the checkpoint that should be used for the TUnA benchmark and the
-    fusion/calibration/gate diagnostics. Runtime commands should not need to
-    repeat paths or ordinary hyperparameters; keep those choices here.
-    """
+    """Legacy single-fourpack settings, not the fixed Bernett evaluation."""
     cfg = current_data_config(
-        run_dir=f"{CURRENT_DATA_ROOT}/triage_runs/tuna_from_engineering",
+        run_dir="outputs/tuna_from_engineering",
         pair_fourpack_dir=f"{CURRENT_DATA_ROOT}/pair_data/TUnA_Intra0/fourpack",
         pair_esm_dir=f"{CURRENT_DATA_ROOT}/pair_data/TUnA_Intra0/fourpack/emb/esm2",
         use_pair_pssm=True,
@@ -485,11 +476,11 @@ def tuna_pair_finetune_config(**overrides) -> TRIAGEConfig:
         lr=1e-4,
         weight_decay=1e-4,
     )
-    cfg.tuna_base_checkpoint = f"{CURRENT_DATA_ROOT}/triage_runs/triage_final.pt"
+    cfg.tuna_base_checkpoint = "checkpoints/triage_final.pt"
     cfg.tuna_split_mode = "protein_component"
     cfg.tuna_seed = 42
     cfg.tuna_checkpoint_name = "triage_tuna_pair_finetuned.pt"
-    cfg.tuna_diagnostics_dir = f"{CURRENT_DATA_ROOT}/triage_if_extra/tuna_fusion_analysis"
+    cfg.tuna_diagnostics_dir = "outputs/tuna_fusion_analysis"
     for key, value in overrides.items():
         if not hasattr(cfg, key):
             raise KeyError(f"Unknown TRIAGEConfig field: {key}")

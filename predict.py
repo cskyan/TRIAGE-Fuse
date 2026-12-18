@@ -55,42 +55,42 @@ from tuna_diagnostics_utils import (
 )
 
 
-DEFAULT_PP_CKPT = ".../triage_runs/triage_l1_graphrbf_auc.pt"
-DEFAULT_GPSITE_CKPT = ".../triage_runs/triage_l1_gpsite_auc.pt"
-DEFAULT_DEST_CKPT = ".../triage_runs/dest_from_engineering/triage_l1_dest.pt"
-DEFAULT_RBP400_CKPT = ".../triage_runs/triage_l1_rbp400_binary.pt"
-DEFAULT_RBP400_SCORE_CKPT = ".../triage_runs/triage_l1_rbp400_binary_best_score.pt"
-DEFAULT_RBP400_ACC_CKPT = ".../triage_runs/triage_l1_rbp400_binary_best_acc.pt"
-DEFAULT_RBP400_PRECISION_CKPT = ".../triage_runs/triage_l1_rbp400_binary_best_precision.pt"
-DEFAULT_RBP400_RECALL_CKPT = ".../triage_runs/triage_l1_rbp400_binary_best_recall.pt"
-DEFAULT_RBP400_F1_CKPT = ".../triage_runs/triage_l1_rbp400_binary_best_f1.pt"
-DEFAULT_RBP400_AUROC_CKPT = ".../triage_runs/triage_l1_rbp400_binary_best_auroc.pt"
-DEFAULT_RBP400_AUPRC_CKPT = ".../triage_runs/triage_l1_rbp400_binary_best_auprc.pt"
-DEFAULT_RBP400_MCC_CKPT = ".../triage_runs/triage_l1_rbp400_binary_best_mcc.pt"
-DEFAULT_RBP400_SWA_CKPT = ".../triage_runs/triage_l1_rbp400_pareto_swa.pt"
-DEFAULT_TOPK_ENGINEERING_CKPT = ".../triage_runs/triage_topk_final.pt"
-DEFAULT_RBP400_TRIAGE_CKPT = ".../triage_runs/triage_rbp400_triage.pt"
-DEFAULT_RBP400_TRIAGE_SCORE_CKPT = ".../triage_runs/triage_rbp400_triage_best_score.pt"
-DEFAULT_RBP400_TRIAGE_TARGET_CKPT = ".../triage_runs/triage_rbp400_triage_best_target.pt"
-DEFAULT_RBP400_TRIAGE_RECALL_L5_CKPT = ".../triage_runs/triage_rbp400_triage_best_recall_l5.pt"
-DEFAULT_RBP400_TRIAGE_RECALL_L10_CKPT = ".../triage_runs/triage_rbp400_triage_best_recall_l10.pt"
-DEFAULT_RBP400_TRIAGE_PRECISION_10_CKPT = ".../triage_runs/triage_rbp400_triage_best_precision_10.pt"
-DEFAULT_RBP400_TRIAGE_P10_R10_CKPT = ".../triage_runs/triage_rbp400_triage_best_p10_r10.pt"
-DEFAULT_RBP400_TRIAGE_SWA_CKPT = ".../triage_runs/triage_rbp400_triage_pareto_swa.pt"
-DEFAULT_RBP400_TOPK_CKPT = ".../triage_runs/triage_l1_rbp400_topk.pt"
-DEFAULT_RBP400_TOPK_SCORE_CKPT = ".../triage_runs/triage_l1_rbp400_topk_best_score.pt"
-DEFAULT_RBP400_TOPK_TARGET_CKPT = ".../triage_runs/triage_l1_rbp400_topk_best_target.pt"
-DEFAULT_RBP400_TOPK_RECALL_L5_CKPT = ".../triage_runs/triage_l1_rbp400_topk_best_recall_l5.pt"
-DEFAULT_RBP400_TOPK_RECALL_L10_CKPT = ".../triage_runs/triage_l1_rbp400_topk_best_recall_l10.pt"
-DEFAULT_RBP400_TOPK_PRECISION_10_CKPT = ".../triage_runs/triage_l1_rbp400_topk_best_precision_10.pt"
-DEFAULT_RBP400_TOPK_P10_R10_CKPT = ".../triage_runs/triage_l1_rbp400_topk_best_p10_r10.pt"
-DEFAULT_RBP400_TOPK_SWA_CKPT = ".../triage_runs/triage_l1_rbp400_topk_pareto_swa.pt"
-DEFAULT_TUNA_PAIR_CKPT = ".../triage_runs/tuna_from_engineering/triage_tuna_pair_finetuned.pt"
-DEFAULT_PP_PRED_TSV = ".../triage_runs/l1_test_predictions.tsv"
-DEFAULT_GPSITE_PRED_TSV = ".../triage_runs/gpsite_test_predictions_balanced_v6.tsv"
-DEFAULT_DEST_PRED_TSV = ".../triage_if_extra/dest_l1_analysis/dest_test_predictions.tsv"
-DEFAULT_RBP400_PRED_TSV = ".../triage_runs/rbp400_test_predictions.tsv"
-DEFAULT_TUNA_PAIR_PRED_TSV = ".../triage_runs/tuna_pair_test_predictions.tsv"
+DEFAULT_PP_CKPT = "checkpoints/triage_l1_graphrbf_auc.pt"
+DEFAULT_GPSITE_CKPT = "checkpoints/triage_l1_gpsite_auc.pt"
+DEFAULT_DEST_CKPT = "checkpoints/dest_from_engineering/triage_l1_dest.pt"
+DEFAULT_RBP400_CKPT = "checkpoints/triage_l1_rbp400_binary.pt"
+DEFAULT_RBP400_SCORE_CKPT = "checkpoints/triage_l1_rbp400_binary_best_score.pt"
+DEFAULT_RBP400_ACC_CKPT = "checkpoints/triage_l1_rbp400_binary_best_acc.pt"
+DEFAULT_RBP400_PRECISION_CKPT = "checkpoints/triage_l1_rbp400_binary_best_precision.pt"
+DEFAULT_RBP400_RECALL_CKPT = "checkpoints/triage_l1_rbp400_binary_best_recall.pt"
+DEFAULT_RBP400_F1_CKPT = "checkpoints/triage_l1_rbp400_binary_best_f1.pt"
+DEFAULT_RBP400_AUROC_CKPT = "checkpoints/triage_l1_rbp400_binary_best_auroc.pt"
+DEFAULT_RBP400_AUPRC_CKPT = "checkpoints/triage_l1_rbp400_binary_best_auprc.pt"
+DEFAULT_RBP400_MCC_CKPT = "checkpoints/triage_l1_rbp400_binary_best_mcc.pt"
+DEFAULT_RBP400_SWA_CKPT = "checkpoints/triage_l1_rbp400_pareto_swa.pt"
+DEFAULT_TOPK_ENGINEERING_CKPT = "checkpoints/triage_topk_final.pt"
+DEFAULT_RBP400_TRIAGE_CKPT = "checkpoints/triage_rbp400_triage.pt"
+DEFAULT_RBP400_TRIAGE_SCORE_CKPT = "checkpoints/triage_rbp400_triage_best_score.pt"
+DEFAULT_RBP400_TRIAGE_TARGET_CKPT = "checkpoints/triage_rbp400_triage_best_target.pt"
+DEFAULT_RBP400_TRIAGE_RECALL_L5_CKPT = "checkpoints/triage_rbp400_triage_best_recall_l5.pt"
+DEFAULT_RBP400_TRIAGE_RECALL_L10_CKPT = "checkpoints/triage_rbp400_triage_best_recall_l10.pt"
+DEFAULT_RBP400_TRIAGE_PRECISION_10_CKPT = "checkpoints/triage_rbp400_triage_best_precision_10.pt"
+DEFAULT_RBP400_TRIAGE_P10_R10_CKPT = "checkpoints/triage_rbp400_triage_best_p10_r10.pt"
+DEFAULT_RBP400_TRIAGE_SWA_CKPT = "checkpoints/triage_rbp400_triage_pareto_swa.pt"
+DEFAULT_RBP400_TOPK_CKPT = "checkpoints/triage_l1_rbp400_topk.pt"
+DEFAULT_RBP400_TOPK_SCORE_CKPT = "checkpoints/triage_l1_rbp400_topk_best_score.pt"
+DEFAULT_RBP400_TOPK_TARGET_CKPT = "checkpoints/triage_l1_rbp400_topk_best_target.pt"
+DEFAULT_RBP400_TOPK_RECALL_L5_CKPT = "checkpoints/triage_l1_rbp400_topk_best_recall_l5.pt"
+DEFAULT_RBP400_TOPK_RECALL_L10_CKPT = "checkpoints/triage_l1_rbp400_topk_best_recall_l10.pt"
+DEFAULT_RBP400_TOPK_PRECISION_10_CKPT = "checkpoints/triage_l1_rbp400_topk_best_precision_10.pt"
+DEFAULT_RBP400_TOPK_P10_R10_CKPT = "checkpoints/triage_l1_rbp400_topk_best_p10_r10.pt"
+DEFAULT_RBP400_TOPK_SWA_CKPT = "checkpoints/triage_l1_rbp400_topk_pareto_swa.pt"
+DEFAULT_TUNA_PAIR_CKPT = "checkpoints/triage_tuna_pair_finetuned.pt"
+DEFAULT_PP_PRED_TSV = "outputs/l1_test_predictions.tsv"
+DEFAULT_GPSITE_PRED_TSV = "outputs/gpsite_test_predictions_balanced_v6.tsv"
+DEFAULT_DEST_PRED_TSV = "outputs/dest_l1_analysis/dest_test_predictions.tsv"
+DEFAULT_RBP400_PRED_TSV = "outputs/rbp400_test_predictions.tsv"
+DEFAULT_TUNA_PAIR_PRED_TSV = "outputs/tuna_pair_test_predictions.tsv"
 
 
 def rbp400_preset_checkpoints(preset: str) -> str:
@@ -637,7 +637,7 @@ def write_pair_rows(path: str, rows: List[Dict]):
 
 
 def parse_args():
-    p = argparse.ArgumentParser(description="Predict/evaluate TRIAGE on L1 datasets or TUnA pair data.")
+    p = argparse.ArgumentParser(description="Predict/evaluate TRIAGE on L1 datasets or legacy fourpack pair data.")
     p.add_argument("--dataset", choices=["pp", "gpsite", "dest", "rbp400", "tuna_pair"], default="rbp400")
     p.add_argument("--checkpoint", default="", help="Default: GPSite balanced checkpoint for --dataset gpsite; PP checkpoint for --dataset pp.")
     p.add_argument("--pp-root", default="", help="Override GraphRBF-PP prepared root.")
@@ -708,7 +708,7 @@ def main():
     if not args.out_tsv:
         args.out_tsv = {"gpsite": DEFAULT_GPSITE_PRED_TSV, "dest": DEFAULT_DEST_PRED_TSV, "rbp400": DEFAULT_RBP400_PRED_TSV, "tuna_pair": DEFAULT_TUNA_PAIR_PRED_TSV}.get(args.dataset, DEFAULT_PP_PRED_TSV)
     if not args.summary_tsv and args.dataset == "dest":
-        args.summary_tsv = ".../triage_if_extra/dest_l1_analysis/dest_l1_metrics_summary.tsv"
+        args.summary_tsv = "outputs/dest_l1_analysis/dest_l1_metrics_summary.tsv"
 
     cfg, cfg_source = config_from_checkpoint(checkpoint_paths[0], dataset=args.dataset, use_current_config=args.use_current_config)
     if args.dataset == "tuna_pair":

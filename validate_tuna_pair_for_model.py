@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 
 
-DEFAULT_PREPARED = Path(".../TUnA_Intra0/prepared")
+DEFAULT_PREPARED = Path("data/TUnA_Intra0/prepared")
 AA20 = list("ARNDCQEGHILKMFPSTWYV")
 SS8 = set("HGIEBTSC")
 

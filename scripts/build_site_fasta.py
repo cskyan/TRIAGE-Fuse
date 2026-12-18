@@ -152,7 +152,7 @@ def build_site_fasta(dssp_path: Path, out_fasta: Path, report_path: Optional[Pat
 
 def main():
     p = argparse.ArgumentParser(description="Build SITE FASTA from site_global/dssp.all.tsv.")
-    p.add_argument("--root", default="...")
+    p.add_argument("--root", default="data")
     p.add_argument("--dssp", default="")
     p.add_argument("--out", default="")
     p.add_argument("--report", default="")

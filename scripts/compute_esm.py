@@ -13,10 +13,7 @@ import numpy as np
 import torch
 
 
-DEFAULT_ESM2_650M_PT = (
-    ".../"
-    "\u670d\u52a1\u5668/new1/resources/esm/esm2_t33_650M_UR50D.pt"
-)
+DEFAULT_ESM2_650M_PT = "resources/esm/esm2_t33_650M_UR50D.pt"
 
 
 def read_fasta(path: Path):
@@ -41,7 +38,7 @@ def read_fasta(path: Path):
 
 
 def prepare_local_esm_checkpoint(local_model: str):
-    src = Path(local_model)
+    src = Path(local_model).expanduser().resolve()
     if not src.exists():
         print(f"[esm][warn] local model not found, fair-esm may download: {src}", flush=True)
         return

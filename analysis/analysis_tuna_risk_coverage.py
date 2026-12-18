@@ -2,17 +2,21 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
 import pandas as pd
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tuna_diagnostics_utils import full_metrics, read_pred, write_tsv
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Optional TUnA risk-coverage diagnostic.")
+    ap = argparse.ArgumentParser(description="Risk-coverage analysis of pair predictions.")
     ap.add_argument("--test-pred", required=True)
-    ap.add_argument("--out-dir", default="triage_if_extra/tuna_risk_coverage")
+    ap.add_argument("--out-dir", default="outputs/tuna_risk_coverage")
     args = ap.parse_args()
 
     out_dir = Path(args.out_dir)

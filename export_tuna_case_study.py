@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Export TUnA case-study source data for a compact TRIAGE-PPI Fig. 7.
+"""Export case-study tables for TRIAGE-Fuse pair predictions.
 
-This script uses the final TUnA test prediction table only for case selection,
+This script uses the final pair-level test prediction table only for case selection,
 then reloads the same checkpoint and forwards the selected pairs to export
 traceable residue-level and interface-level evidence.
 """
@@ -21,9 +21,9 @@ from tuna_diagnostics_utils import build_tuna_cfg, load_model_for_tuna
 from train_triage import TriagePairDataset, batch_to_device, collate_pad, forward_batch
 
 
-DEFAULT_CHECKPOINT = ".../triage_runs/tuna_from_engineering/triage_tuna_pair_finetuned.pt"
-DEFAULT_PRED = "triage_if_extra/tuna_fusion_analysis/tuna_test_fusion_predictions.tsv"
-DEFAULT_OUT = "triage_if_extra/tuna_case_study"
+DEFAULT_CHECKPOINT = "checkpoints/triage_tuna_pair_finetuned.pt"
+DEFAULT_PRED = "outputs/tuna_fusion_analysis/tuna_test_fusion_predictions.tsv"
+DEFAULT_OUT = "outputs/tuna_case_study"
 
 
 def sigmoid(x: float) -> float:
@@ -208,7 +208,7 @@ def write_caption(out_dir: Path, include_perturbation: bool = False) -> None:
     )
     text = (
         "Fig. 7. Compact case analyses illustrate traceable residue-interface-pair decision routes. "
-        "Three representative TUnA test pairs were selected from the final held-out predictions to demonstrate how "
+        "Three illustrative test pairs were selected from the final held-out predictions to demonstrate how "
         "TRIAGE-PPI organizes branch-level evidence into an interpretable pair-level decision. Case 1 shows a coherent "
         "true-positive prediction in which high residue-level hotspot evidence, sparse interface support, and the final "
         "fusion gate are mutually consistent. Case 2 shows a local-evidence rescue case, where the pair-only score is weak "
@@ -229,7 +229,7 @@ def selected_subset(base: TriagePairDataset, pair_ids: Iterable[str]) -> Subset:
             hit[pid] = i
     missing = sorted(wanted - set(hit))
     if missing:
-        raise KeyError(f"selected pair_ids missing from TUnA dataset: {missing}")
+        raise KeyError(f"selected pair_ids missing from the fourpack: {missing}")
     return Subset(base, [hit[pid] for pid in pair_ids])
 
 
@@ -373,7 +373,7 @@ def export_payload(selected: pd.DataFrame, args, out_dir: Path) -> pd.DataFrame:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Select and export TUnA case-study source data for TRIAGE-PPI Fig. 7.")
+    parser = argparse.ArgumentParser(description="Select and export TRIAGE-Fuse case-study data.")
     parser.add_argument("--pred", default=DEFAULT_PRED)
     parser.add_argument("--checkpoint", default=DEFAULT_CHECKPOINT)
     parser.add_argument("--pair-fourpack-dir", default="")

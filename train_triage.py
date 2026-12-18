@@ -60,15 +60,12 @@ RBP400_STAGES = RBP400_L1_STAGES + RBP400_TRIAGE_STAGES
 TOPK_STAGES = ("l1_rbp400_topk",)
 L1_STAGES = ("l1_dest", "l1_graphrbf") + RBP400_L1_STAGES
 
-DEFAULT_ROOT = "..."
-DEFAULT_OUT_DIR = f"{DEFAULT_ROOT}/triage_runs"
+DEFAULT_ROOT = "data"
+DEFAULT_OUT_DIR = "outputs"
 DEFAULT_PP_ROOT = f"{DEFAULT_ROOT}/Dest_prepared"
-DEFAULT_RBP400_ROOT = ".../RBP400"
-DEFAULT_RBP400_ID_LIST = ".../RBP400_full_accessions.txt"
-DEFAULT_ESM_MODEL = (
-    ".../"
-    "\u670d\u52a1\u5668/new1/resources/esm/esm2_t33_650M_UR50D.pt"
-)
+DEFAULT_RBP400_ROOT = "data/RBP400"
+DEFAULT_RBP400_ID_LIST = "data/RBP400_full_accessions.txt"
+DEFAULT_ESM_MODEL = "resources/esm/esm2_t33_650M_UR50D.pt"
 AA20 = list("ARNDCQEGHILKMFPSTWYV")
 SS8 = ["H", "G", "I", "E", "B", "T", "S", "C"]
 AA1 = set("ACDEFGHIKLMNPQRSTVWY")
@@ -665,7 +662,7 @@ def ensure_pp_esm_cache(cfg: TRIAGEConfig, args):
 
 def ensure_dest_prepared(cfg: TRIAGEConfig) -> None:
     dest_root = Path(getattr(cfg, "dest_root", cfg.pp_root))
-    raw_root = Path(getattr(cfg, "dest_raw_root", ".../Dest"))
+    raw_root = Path(getattr(cfg, "dest_raw_root", "data/Dest"))
 
     def nonempty_split(name: str) -> bool:
         path = dest_root / f"{name}.txt"
@@ -3873,7 +3870,7 @@ def parse_args():
     p.add_argument("--full-epoch", action="store_true", help="Disable engineering step caps and iterate the full dataset each epoch.")
     p.add_argument("--progress-every", type=int, default=100, help="Print intra-epoch progress every N batches; 0 disables.")
     p.add_argument("--split-mode", choices=["random", "group", "protein_pair", "protein_component", "protein_disjoint"], default="protein_disjoint", help="Train/val/test split policy for real datasets.")
-    p.add_argument("--balance-pair-train", action="store_true", help="Downsample positive TUnA pair training examples after splitting; validation/test stay unchanged.")
+    p.add_argument("--balance-pair-train", action="store_true", help="Downsample positive pair training examples after splitting; validation/test stay unchanged.")
     p.add_argument("--balance-pair-ratio", type=float, default=1.0, help="Positive:negative ratio used with --balance-pair-train.")
     p.add_argument("--patience", type=int, default=-1, help="Override early stop patience. -1 uses config default; 0 disables.")
     p.add_argument("--min-delta", type=float, default=1e-6, help="Minimum validation-score improvement required to overwrite the best checkpoint.")

@@ -25,12 +25,12 @@ def _masked_mean(x: torch.Tensor, mask: Optional[torch.Tensor]) -> torch.Tensor:
 
 @dataclass
 class TRIAGEConfig:
-    project_root: str = "..."
-    pair_fourpack_dir: str = ".../pair_data/TUnA_Intra0/fourpack"
-    site_global_dir: str = ".../site_data/site_global"
-    site_homo_dir: str = ".../site_data/HomoPDB_data"
-    site_hetero_dir: str = ".../site_data/HeteroPDB_data"
-    run_dir: str = ".../triage_runs"
+    project_root: str = "data"
+    pair_fourpack_dir: str = "data/pair_data/TUnA_Intra0/fourpack"
+    site_global_dir: str = "data/site_data/site_global"
+    site_homo_dir: str = "data/site_data/HomoPDB_data"
+    site_hetero_dir: str = "data/site_data/HeteroPDB_data"
+    run_dir: str = "outputs"
 
     d_res_in: int = 1309
     d_chain_in: int = 0
@@ -81,17 +81,17 @@ class TRIAGEConfig:
     patience_pair_fusion: int = 0
     patience_joint_finetune: int = 0
     patience_l1_graphrbf: int = 12
-    pp_root: str = ".../Dest_prepared"
-    pp_esm_dir: str = ".../esm_embeddings/graphrbf_pp"
-    dest_raw_root: str = ".../Dest"
-    dest_root: str = ".../Dest_prepared"
-    dest_esm_dir: str = ".../esm_embeddings/dest"
-    dest_base_checkpoint: str = ".../triage_runs/triage_final.pt"
+    pp_root: str = "data/Dest_prepared"
+    pp_esm_dir: str = "data/esm_embeddings/graphrbf_pp"
+    dest_raw_root: str = "data/Dest"
+    dest_root: str = "data/Dest_prepared"
+    dest_esm_dir: str = "data/esm_embeddings/dest"
+    dest_base_checkpoint: str = "checkpoints/triage_final.pt"
     dest_pairing_mode: str = "same_pdb_or_self"
     dest_pair_max_partners: int = 1
-    rbp400_root: str = ".../RBP400"
-    rbp400_id_list: str = ".../RBP400_full_accessions.txt"
-    rbp400_esm_dir: str = ".../esm_embeddings/rbp400"
+    rbp400_root: str = "data/RBP400"
+    rbp400_id_list: str = "data/RBP400_full_accessions.txt"
+    rbp400_esm_dir: str = "data/esm_embeddings/rbp400"
     joint_struct_steps: int = 2
     joint_pair_steps: int = 1
     grad_clip: float = 1.0
@@ -189,8 +189,8 @@ class TRIAGEConfig:
     use_site_dssp_ss: bool = True
     use_site_dssp_rsa: bool = True
     use_esm: bool = True
-    pair_esm_dir: str = ".../esm_embeddings/pair"
-    site_esm_dir: str = ".../esm_embeddings/site"
+    pair_esm_dir: str = "data/esm_embeddings/pair"
+    site_esm_dir: str = "data/esm_embeddings/site"
     use_coords_geometry: bool = True
     pair_rsa_available_rate: float = 0.0145513338722716
     site_pssm_available_rate: float = 0.9239130434782609
@@ -518,6 +518,46 @@ class TRIAGEPPIModel(nn.Module):
         self.gate = nn.Sequential(nn.LayerNorm(D * 3), nn.Linear(D * 3, D), nn.GELU(), nn.Dropout(cfg.dropout), nn.Linear(D, 3))
         self.reliability_head = nn.Sequential(nn.LayerNorm(D * 3), nn.Linear(D * 3, D), nn.GELU(), nn.Linear(D, 1))
 
+    def restrict_pair_levels(self, levels):
+        """Call once on CPU AFTER strict engineering-state loading and BEFORE optimizer creation."""
+        levels = tuple(levels)
+        if hasattr(self, "active_levels") or levels not in ((3,), (1, 2), (1, 3), (2, 3), (1, 2, 3)):
+            raise ValueError("Expected a fresh loaded model and one canonical pair-level subset")
+        self.active_levels = levels
+        if len(levels) == 3:
+            return
+        if self.cfg.l1_single_chain_mode:
+            raise ValueError("Pair ablations require dual-chain mode")
+        branches = {
+            1: ("res_head_A", "res_head_B", "l1_raw_head_A", "l1_geom_adapter_A",
+                "l1_geom_embed_A", "res_vec", "res_logit"),
+            2: ("l2_projA", "l2_projB", "l2_geom_beta", "l2_refine", "interface_vec", "interface_logit"),
+            3: ("attn_pool", "struct_summary", "pair_vec", "pair_logit"),
+        }
+        for level, modules in branches.items():
+            if level not in levels:
+                for name in modules:
+                    delattr(self, name)
+        del self.reliability_head  # the three-input diagnostic is not defined for subsets
+        if len(levels) == 1:
+            del self.gate
+            return
+        # Restrict the pretrained gate, including LayerNorm, to surviving input/output blocks.
+        # No masked expert, constant evidence slot or newly initialized weight remains.
+        d = self.cfg.d_model
+        rows = [level - 1 for level in levels]
+        cols = [j for row in rows for j in range(row * d, (row + 1) * d)]
+        norm, first, _, _, last = self.gate
+        norm.normalized_shape = (len(cols),)
+        norm.weight = nn.Parameter(norm.weight.detach()[cols].clone())
+        norm.bias = nn.Parameter(norm.bias.detach()[cols].clone())
+        first.in_features = len(cols)
+        first.weight = nn.Parameter(first.weight.detach()[:, cols].clone())
+        last.out_features = len(rows)
+        last.weight = nn.Parameter(last.weight.detach()[rows].clone())
+        last.bias = nn.Parameter(last.bias.detach()[rows].clone())
+
+
     @staticmethod
     def project_interface_to_residue(S_interface, maskA, maskB):
         return project_interface_to_residue(S_interface, maskA, maskB)
@@ -631,6 +671,8 @@ class TRIAGEPPIModel(nn.Module):
         coordsB: Optional[torch.Tensor] = None,
         l2_ablate_topm_support: bool = False,
         l2_ablate_endpoint_sparse: bool = False,
+        return_support: bool = False,
+        common_frame: Optional[bool] = None,
         **unused,
     ) -> Dict:
         if resB is None:
@@ -654,99 +696,108 @@ class TRIAGEPPIModel(nn.Module):
         if not single_chain_l1:
             HA, HB = self.cross(HA, HB, maskA, maskB)
 
-        logit_res_A = self.res_head_A(HA, maskA).clamp(-30.0, 30.0)
-        if single_chain_l1 and bool(getattr(self.cfg, "use_l1_raw_skip", False)):
-            raw_logit_A = self.l1_raw_head_A(torch.nan_to_num(resA.float())).squeeze(-1).clamp(-30.0, 30.0)
-            logit_res_A = (logit_res_A + float(getattr(self.cfg, "l1_raw_skip_alpha", 0.50)) * raw_logit_A).clamp(-30.0, 30.0)
-        if single_chain_l1 and bool(getattr(self.cfg, "use_l1_geom_adapter", False)):
-            geom_feat_A = self._l1_geometry_features(coordsA, maskA)
-            if geom_feat_A is not None and geom_feat_A.size(1) == logit_res_A.size(1):
-                geom_logit_A = self.l1_geom_adapter_A(geom_feat_A.to(dtype=logit_res_A.dtype, device=logit_res_A.device)).squeeze(-1)
-                logit_res_A = (logit_res_A + float(getattr(self.cfg, "l1_geom_alpha", 0.15)) * geom_logit_A).clamp(-30.0, 30.0)
-        logit_res_B = self.res_head_B(HB, maskB).clamp(-30.0, 30.0)
-        p_res_A = torch.sigmoid(logit_res_A)
-        p_res_B = torch.sigmoid(logit_res_B)
-        topk_val_A, topk_res_A_idx = select_topk_residues(logit_res_A, maskA, self.cfg.topk, self.cfg.block_size, self.cfg.block_topr)
-        topk_val_B, topk_res_B_idx = select_topk_residues(logit_res_B, maskB, self.cfg.topk, self.cfg.block_size, self.cfg.block_topr)
+        active = getattr(self, "active_levels", (1, 2, 3))
+        result, vectors, logits = {}, [], []
+        if 1 in active:
+            logit_res_A = self.res_head_A(HA, maskA).clamp(-30.0, 30.0)
+            if single_chain_l1 and bool(getattr(self.cfg, "use_l1_raw_skip", False)):
+                raw_logit_A = self.l1_raw_head_A(torch.nan_to_num(resA.float())).squeeze(-1).clamp(-30.0, 30.0)
+                logit_res_A = (logit_res_A + float(getattr(self.cfg, "l1_raw_skip_alpha", 0.50)) * raw_logit_A).clamp(-30.0, 30.0)
+            if single_chain_l1 and bool(getattr(self.cfg, "use_l1_geom_adapter", False)):
+                geom_feat_A = self._l1_geometry_features(coordsA, maskA)
+                if geom_feat_A is not None and geom_feat_A.size(1) == logit_res_A.size(1):
+                    geom_logit_A = self.l1_geom_adapter_A(geom_feat_A.to(dtype=logit_res_A.dtype, device=logit_res_A.device)).squeeze(-1)
+                    logit_res_A = (logit_res_A + float(getattr(self.cfg, "l1_geom_alpha", 0.15)) * geom_logit_A).clamp(-30.0, 30.0)
+            logit_res_B = self.res_head_B(HB, maskB).clamp(-30.0, 30.0)
+            p_res_A = torch.sigmoid(logit_res_A)
+            p_res_B = torch.sigmoid(logit_res_B)
+            topk_val_A, topk_res_A_idx = select_topk_residues(logit_res_A, maskA, self.cfg.topk, self.cfg.block_size, self.cfg.block_topr)
+            topk_val_B, topk_res_B_idx = select_topk_residues(logit_res_B, maskB, self.cfg.topk, self.cfg.block_size, self.cfg.block_topr)
 
-        zA_topk, statsA_topk = self._topk_evidence_pool(HA, logit_res_A, topk_res_A_idx, maskA)
-        zB_topk, statsB_topk = self._topk_evidence_pool(HB, logit_res_B, topk_res_B_idx, maskB)
-        z_res = self.res_vec(torch.cat([zA_topk, zB_topk, statsA_topk, statsB_topk], dim=-1))
-        logit_res = self.res_logit(z_res).squeeze(-1)
+            zA_topk, statsA_topk = self._topk_evidence_pool(HA, logit_res_A, topk_res_A_idx, maskA)
+            zB_topk, statsB_topk = self._topk_evidence_pool(HB, logit_res_B, topk_res_B_idx, maskB)
+            z_res = self.res_vec(torch.cat([zA_topk, zB_topk, statsA_topk, statsB_topk], dim=-1))
+            logit_res = self.res_logit(z_res).squeeze(-1)
+            result.update(p_res_A=p_res_A, p_res_B=p_res_B, logit_res_A=logit_res_A,
+                          logit_res_B=logit_res_B, topk_res_A_idx=topk_res_A_idx,
+                          topk_res_B_idx=topk_res_B_idx, z_res=z_res, logit_res=logit_res)
+            vectors.append(z_res)
+            logits.append(logit_res)
 
-        PA = F.normalize(self.l2_projA(HA), dim=-1)
-        PB = F.normalize(self.l2_projB(HB), dim=-1)
-        S_raw = torch.einsum("bid,bjd->bij", PA, PB) / math.sqrt(max(1, self.cfg.d_pair))
-        S_interface = S_raw + self.cfg.l2_gate_alpha * (p_res_A.unsqueeze(2) + p_res_B.unsqueeze(1))
-        valid2d = maskA.unsqueeze(2) & maskB.unsqueeze(1)
-        geom_bias = self._geometry_bias(coordsA, coordsB, maskA, maskB)
-        if geom_bias is not None:
-            beta = self.l2_geom_beta.clamp(0.0, 2.0)
-            S_interface = S_interface + beta.to(dtype=S_interface.dtype) * geom_bias.to(dtype=S_interface.dtype, device=S_interface.device)
-        S_interface = self.l2_refine(S_interface.masked_fill(~valid2d, 0.0)).masked_fill(~valid2d, -30.0).clamp(-30.0, 30.0)
-        topm_interface_idx, topm_interface_logits = select_topm_interface(S_interface, maskA, maskB, self.cfg.topm, self.cfg.block_size)
-        top_i, top_j = topm_interface_idx[..., 0], topm_interface_idx[..., 1]
-        featA = HA.gather(1, top_i.unsqueeze(-1).expand(-1, -1, HA.size(-1)))
-        featB = HB.gather(1, top_j.unsqueeze(-1).expand(-1, -1, HB.size(-1)))
-        if l2_ablate_endpoint_sparse:
-            featA = torch.zeros_like(featA)
-            featB = torch.zeros_like(featB)
-        if l2_ablate_topm_support:
-            featA = torch.zeros_like(featA)
-            featB = torch.zeros_like(featB)
-            topm_interface_logits = torch.full_like(topm_interface_logits, -30.0)
-        pair_sparse_feat = torch.cat([featA, featB, topm_interface_logits.unsqueeze(-1)], dim=-1)
-        sparse_w = torch.softmax(topm_interface_logits, dim=1).unsqueeze(-1)
-        z_interface = self.interface_vec((pair_sparse_feat * sparse_w).sum(dim=1))
-        logit_interface = self.interface_logit(z_interface).squeeze(-1)
+        if 2 in active:
+            PA = F.normalize(self.l2_projA(HA), dim=-1)
+            PB = F.normalize(self.l2_projB(HB), dim=-1)
+            S_raw = torch.einsum("bid,bjd->bij", PA, PB) / math.sqrt(max(1, self.cfg.d_pair))
+            S_interface = S_raw
+            if 1 in active:
+                S_interface = S_raw + self.cfg.l2_gate_alpha * (p_res_A.unsqueeze(2) + p_res_B.unsqueeze(1))
+            valid2d = maskA.unsqueeze(2) & maskB.unsqueeze(1)
+            # None preserves the original structure-training API. Pair-only
+            # callers without a shared coordinate frame must pass False.
+            geom_bias = None if common_frame is False else self._geometry_bias(coordsA, coordsB, maskA, maskB)
+            if geom_bias is not None:
+                beta = self.l2_geom_beta.clamp(0.0, 2.0)
+                S_interface = S_interface + beta.to(dtype=S_interface.dtype) * geom_bias.to(dtype=S_interface.dtype, device=S_interface.device)
+            S_interface = self.l2_refine(S_interface.masked_fill(~valid2d, 0.0)).masked_fill(~valid2d, -30.0).clamp(-30.0, 30.0)
+            topm_interface_idx, topm_interface_logits = select_topm_interface(S_interface, maskA, maskB, self.cfg.topm, self.cfg.block_size)
+            top_i, top_j = topm_interface_idx[..., 0], topm_interface_idx[..., 1]
+            featA = HA.gather(1, top_i.unsqueeze(-1).expand(-1, -1, HA.size(-1)))
+            featB = HB.gather(1, top_j.unsqueeze(-1).expand(-1, -1, HB.size(-1)))
+            if l2_ablate_endpoint_sparse:
+                featA = torch.zeros_like(featA)
+                featB = torch.zeros_like(featB)
+            if l2_ablate_topm_support:
+                featA = torch.zeros_like(featA)
+                featB = torch.zeros_like(featB)
+                topm_interface_logits = torch.full_like(topm_interface_logits, -30.0)
+            pair_sparse_feat = torch.cat([featA, featB, topm_interface_logits.unsqueeze(-1)], dim=-1)
+            sparse_w = torch.softmax(topm_interface_logits, dim=1).unsqueeze(-1)
+            z_interface = self.interface_vec((pair_sparse_feat * sparse_w).sum(dim=1))
+            logit_interface = self.interface_logit(z_interface).squeeze(-1)
+            result.update(S_interface=S_interface, p_interface=torch.sigmoid(S_interface),
+                          topm_interface_idx=topm_interface_idx, topm_interface_logits=topm_interface_logits,
+                          topm_interface_prob=torch.sigmoid(topm_interface_logits),
+                          z_interface=z_interface, logit_interface=logit_interface)
+            if return_support:
+                result.update(topm_features=pair_sparse_feat,
+                              topm_valid=maskA.gather(1, top_i) & maskB.gather(1, top_j),
+                              topm_weights=sparse_w.squeeze(-1))
+            vectors.append(z_interface)
+            logits.append(logit_interface)
 
-        poolA = self._attention_pool(HA, maskA)
-        poolB = self._attention_pool(HB, maskB)
-        pair_parts = [poolA, poolB, torch.abs(poolA - poolB), poolA * poolB]
-        if self.struct_summary is not None:
-            sA = self.struct_summary(coordsA, maskA)
-            sB = self.struct_summary(coordsB, maskB)
-            if sA is None:
-                sA = torch.zeros_like(poolA)
-            if sB is None:
-                sB = torch.zeros_like(poolB)
-            pair_parts.extend([sA, sB, torch.abs(sA - sB), sA * sB])
-        z_pair = self.pair_vec(torch.cat(pair_parts, dim=-1))
-        logit_pair_raw = self.pair_logit(z_pair).squeeze(-1)
-        p_pair_raw = torch.sigmoid(logit_pair_raw)
+        if 3 in active:
+            poolA = self._attention_pool(HA, maskA)
+            poolB = self._attention_pool(HB, maskB)
+            pair_parts = [poolA, poolB, torch.abs(poolA - poolB), poolA * poolB]
+            if self.struct_summary is not None:
+                sA = self.struct_summary(coordsA, maskA)
+                sB = self.struct_summary(coordsB, maskB)
+                if sA is None:
+                    sA = torch.zeros_like(poolA)
+                if sB is None:
+                    sB = torch.zeros_like(poolB)
+                pair_parts.extend([sA, sB, torch.abs(sA - sB), sA * sB])
+            z_pair = self.pair_vec(torch.cat(pair_parts, dim=-1))
+            logit_pair_raw = self.pair_logit(z_pair).squeeze(-1)
+            p_pair_raw = torch.sigmoid(logit_pair_raw)
+            result.update(z_pair=z_pair, logit_pair_raw=logit_pair_raw, p_pair_raw=p_pair_raw)
+            vectors.append(z_pair)
+            logits.append(logit_pair_raw)
 
-        evidence = torch.cat([z_res, z_interface, z_pair], dim=-1)
-        gates = torch.softmax(self.gate(evidence), dim=-1)
-        g_res, g_interface, g_pair = gates[:, 0], gates[:, 1], gates[:, 2]
-        logit_triage = g_res * logit_res + g_interface * logit_interface + g_pair * logit_pair_raw
-        p_triage = torch.sigmoid(logit_triage)
-        evidence_reliability = torch.sigmoid(self.reliability_head(evidence).squeeze(-1))
-
-        return {
-            "p_triage": p_triage,
-            "logit_triage": logit_triage,
-            "p_pair_raw": p_pair_raw,
-            "logit_pair_raw": logit_pair_raw,
-            "p_res_A": p_res_A,
-            "p_res_B": p_res_B,
-            "logit_res_A": logit_res_A,
-            "logit_res_B": logit_res_B,
-            "S_interface": S_interface,
-            "p_interface": torch.sigmoid(S_interface),
-            "topk_res_A_idx": topk_res_A_idx,
-            "topk_res_B_idx": topk_res_B_idx,
-            "topm_interface_idx": topm_interface_idx,
-            "topm_interface_logits": topm_interface_logits,
-            "topm_interface_prob": torch.sigmoid(topm_interface_logits),
-            "z_res": z_res,
-            "z_interface": z_interface,
-            "z_pair": z_pair,
-            "fusion_weights": {
-                "g_res": g_res,
-                "g_interface": g_interface,
-                "g_pair": g_pair,
-            },
-            "evidence_reliability": evidence_reliability,
-            "logit_res": logit_res,
-            "logit_interface": logit_interface,
-        }
+        if len(active) == 1:
+            gates = torch.ones_like(logits[0]).unsqueeze(1)
+            fused = logits[0]
+        else:
+            evidence = torch.cat(vectors, dim=-1)
+            gates = torch.softmax(self.gate(evidence), dim=-1)
+            fused = gates[:, 0] * logits[0]
+            for i in range(1, len(active)):
+                fused = fused + gates[:, i] * logits[i]
+            if len(active) == 3:
+                result["evidence_reliability"] = torch.sigmoid(self.reliability_head(evidence).squeeze(-1))
+        names = ("g_res", "g_interface", "g_pair")
+        result["fusion_weights"] = {names[level - 1]: gates[:, i] for i, level in enumerate(active)}
+        result.update(p_triage=torch.sigmoid(fused), logit_triage=fused)
+        if len(active) != 3:
+            result["active_levels"] = active
+        return result

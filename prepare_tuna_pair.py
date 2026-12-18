@@ -3,10 +3,10 @@
 """Audit and stage TUnA_Intra0 pair data for TRIAGE-PPI.
 
 Default input:
-  .../pair_data/TUnA_Intra0
+  data/pair_data/TUnA_Intra0
 
 Default output:
-  .../TUnA_Intra0
+  data/TUnA_Intra0
 
 The script checks:
   - expected directory/files used by current TRIAGE pair training
@@ -35,8 +35,8 @@ import numpy as np
 import pandas as pd
 
 
-DEFAULT_ROOT = Path(".../pair_data/TUnA_Intra0")
-DEFAULT_OUT = Path(".../TUnA_Intra0")
+DEFAULT_ROOT = Path("data/pair_data/TUnA_Intra0")
+DEFAULT_OUT = Path("data/TUnA_Intra0")
 AA20 = list("ARNDCQEGHILKMFPSTWYV")
 SS8 = set(["H", "G", "I", "E", "B", "T", "S", "C"])
 AA3_TO_1 = {

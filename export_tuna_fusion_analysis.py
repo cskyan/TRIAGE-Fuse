@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Unified TUnA TRIAGE diagnostic exporter.
+"""Diagnostic exporter for legacy fourpack predictions.
 
 The key rule is val-only fitting and test-only evaluation. This script fixes or
 loads a split manifest, exports branch-level val/test predictions from one
@@ -37,10 +37,7 @@ from train_triage import TriagePairDataset
 
 
 def default_fourpack_dir() -> str:
-    linux = Path(".../pair_data/TUnA_Intra0/fourpack")
-    if linux.exists():
-        return str(linux)
-    return str(Path(__file__).resolve().parent / "pair_data" / "TUnA_Intra0" / "fourpack")
+    return "data/pair_data/TUnA_Intra0/fourpack"
 
 
 def split_report(base: TriagePairDataset, splits) -> pd.DataFrame:
@@ -91,11 +88,11 @@ def run_script(script: str, *args: str) -> None:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Unified TUnA benchmark/fusion/calibration/gate diagnostics.")
-    ap.add_argument("--checkpoint", default=".../triage_runs/tuna_from_engineering/triage_tuna_pair_finetuned.pt")
+    ap = argparse.ArgumentParser(description="Fusion, calibration and gate diagnostics for a legacy fourpack.")
+    ap.add_argument("--checkpoint", default="checkpoints/triage_tuna_pair_finetuned.pt")
     ap.add_argument("--pair-fourpack-dir", default=default_fourpack_dir())
     ap.add_argument("--pair-esm-dir", default="")
-    ap.add_argument("--out-dir", default="triage_if_extra/tuna_fusion_analysis")
+    ap.add_argument("--out-dir", default="outputs/tuna_fusion_analysis")
     ap.add_argument("--split-mode", choices=["group", "random", "protein_disjoint", "protein_component"], default="protein_component")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--split-file", default="")
@@ -170,7 +167,7 @@ def main() -> int:
     gate_summary = pd.read_csv(gate_dir / "tuna_gate_summary.tsv", sep="\t")
     risk_rec = pd.read_csv(risk_dir / "tuna_risk_coverage_recommendation.tsv", sep="\t")
     with open(out_dir / "diagnostics_report.txt", "w", encoding="utf-8") as f:
-        f.write("TRIAGE-PPI TUnA diagnostics report\n")
+        f.write("TRIAGE-Fuse pair diagnostics\n")
         f.write(f"checkpoint: {args.checkpoint}\n")
         f.write(f"split_file: {split_file}\n")
         f.write(f"pair_fourpack_dir: {cfg.pair_fourpack_dir}\n")

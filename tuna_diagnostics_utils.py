@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Shared utilities for reproducible TUnA TRIAGE diagnostics."""
+"""Shared utilities for legacy fourpack diagnostics."""
 
 from __future__ import annotations
 
@@ -189,9 +189,9 @@ def load_split_manifest(path: str, base: TriagePairDataset) -> Dict[str, Subset]
 
 
 def build_tuna_cfg(args):
-    fourpack = Path(getattr(args, "pair_fourpack_dir", "") or ".../TUnA_Intra0/prepared/fourpack")
-    if not fourpack.exists():
-        fourpack = Path(__file__).resolve().parent / "pair_data" / "TUnA_Intra0" / "fourpack"
+    fourpack = Path(getattr(args, "pair_fourpack_dir", "") or "data/pair_data/TUnA_Intra0/fourpack")
+    if not fourpack.is_dir():
+        raise FileNotFoundError(f"Fourpack directory not found: {fourpack}")
     esm_dir = Path(getattr(args, "pair_esm_dir", "") or fourpack / "emb" / "esm2")
     cfg = current_data_config(
         pair_fourpack_dir=str(fourpack),

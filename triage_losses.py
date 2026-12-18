@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
+import math
 from typing import Dict, Optional, Tuple
 
 import torch
@@ -508,38 +509,48 @@ def compute_pair_loss(out: Dict, batch: Dict, cfg: TRIAGEConfig, epoch: int) -> 
     total = F.binary_cross_entropy_with_logits(out["logit_triage"], y) * cfg.w_triage_pair
     logs = {"L_triage_pair": float((total / max(cfg.w_triage_pair, 1e-8)).detach().cpu())}
 
-    topm_logits = out["topm_interface_logits"]
-    mil_logit = torch.logsumexp(topm_logits, dim=1) - torch.log(torch.tensor(topm_logits.size(1), device=topm_logits.device, dtype=topm_logits.dtype))
-    mil = F.binary_cross_entropy_with_logits(mil_logit, y)
-    total = total + cfg.w_l2_mil_weak * mil
-    logs["L_l2_mil_weak"] = float(mil.detach().cpu())
+    active = out.get("active_levels", (1, 2, 3))
+    if 2 in active:
+        topm_logits = out["topm_interface_logits"]
+        mil_logit = torch.logsumexp(topm_logits, dim=1) - torch.log(torch.tensor(topm_logits.size(1), device=topm_logits.device, dtype=topm_logits.dtype))
+        mil = F.binary_cross_entropy_with_logits(mil_logit, y)
+        total = total + cfg.w_l2_mil_weak * mil
+        logs["L_l2_mil_weak"] = float(mil.detach().cpu())
 
-    cons = F.mse_loss(torch.sigmoid(mil_logit), out["p_triage"].detach())
-    total = total + cfg.w_interface_pair_consistency * cons
-    logs["L_interface_pair_consistency"] = float(cons.detach().cpu())
+        cons = F.mse_loss(torch.sigmoid(mil_logit), out["p_triage"].detach())
+        total = total + cfg.w_interface_pair_consistency * cons
+        logs["L_interface_pair_consistency"] = float(cons.detach().cpu())
 
-    neg = y <= 0.5
-    if neg.any():
-        suppress = out["topm_interface_prob"][neg].mean() + out["p_res_A"][neg].mean() + out["p_res_B"][neg].mean()
-        suppress = suppress / 3.0
-    else:
+    if 1 in active or 2 in active:
+        neg = y <= 0.5
         suppress = out["logit_triage"].new_zeros(())
-    total = total + cfg.w_negative_evidence_suppression * suppress
-    logs["L_negative_evidence_suppression"] = float(suppress.detach().cpu())
+        if neg.any():
+            if 2 in active:
+                suppress = out["topm_interface_prob"][neg].mean()
+            if 1 in active:
+                suppress = suppress + out["p_res_A"][neg].mean() + out["p_res_B"][neg].mean()
+            # Keep each surviving penalty at its original coefficient; do not amplify it.
+            suppress = suppress / 3.0
+        total = total + cfg.w_negative_evidence_suppression * suppress
+        logs["L_negative_evidence_suppression"] = float(suppress.detach().cpu())
 
-    gates = torch.stack([
-        out["fusion_weights"]["g_res"],
-        out["fusion_weights"]["g_interface"],
-        out["fusion_weights"]["g_pair"],
-    ], dim=-1)
-    entropy = -(gates * gates.clamp_min(1e-8).log()).sum(dim=-1).mean()
-    pair_dom = F.relu(gates[:, 2] - float(getattr(cfg, "max_pair_gate", 0.85))).mean()
-    low_entropy = F.relu(float(getattr(cfg, "min_gate_entropy", 0.80)) - entropy).mean()
-    res_under = F.relu(float(getattr(cfg, "min_res_gate", 0.05)) - gates[:, 0]).mean()
-    gate_reg = pair_dom + 0.1 * low_entropy + 0.5 * res_under
-    total = total + cfg.w_gate_regularization * gate_reg
-    logs["L_gate_regularization"] = float(gate_reg.detach().cpu())
-    logs["L_gate_res_under"] = float(res_under.detach().cpu())
+    if len(active) > 1:
+        weights = out["fusion_weights"]
+        gates = torch.stack(list(weights.values()), dim=1)
+        entropy = -(gates * gates.clamp_min(1e-8).log()).sum(dim=-1).mean()
+        zero = entropy.new_zeros(())
+        pair_dom = F.relu(weights["g_pair"] - float(getattr(cfg, "max_pair_gate", 0.85))).mean() if 3 in active else zero
+        # Keep the same fraction of attainable entropy for two rather than three experts.
+        min_entropy = float(getattr(cfg, "min_gate_entropy", 0.80))
+        if len(active) == 2:
+            min_entropy *= math.log(2) / math.log(3)
+        low_entropy = F.relu(min_entropy - entropy).mean()
+        res_under = F.relu(float(getattr(cfg, "min_res_gate", 0.05)) - weights["g_res"]).mean() if 1 in active else zero
+        gate_reg = pair_dom + 0.1 * low_entropy + 0.5 * res_under
+        total = total + cfg.w_gate_regularization * gate_reg
+        logs["L_gate_regularization"] = float(gate_reg.detach().cpu())
+        if 1 in active:
+            logs["L_gate_res_under"] = float(res_under.detach().cpu())
 
     rel_w = float(getattr(cfg, "w_reliability", 0.0))
     if rel_w > 0 and "evidence_reliability" in out:
